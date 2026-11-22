@@ -182,9 +182,20 @@ function UI({ updateOscillator }: Props) {
   }, [])
 
   // 音階選択
-  const handleSelectNote = useCallback((note: Note) => {
-    setSelectedNote(note)
-  }, [])
+  const handleSelectNote = useCallback(
+    (note: Note) => {
+      setSelectedNote(note)
+      // 鍵盤クリック時に該当音をポーンとプレビュー再生
+      const freq = getFrequencyForNote(baseA4, note.semitoneOffset)
+      updateOscillator(freq, true)
+      setTimeout(() => {
+        if (!isPlaying) {
+          updateOscillator(freq, false)
+        }
+      }, 350)
+    },
+    [baseA4, isPlaying, updateOscillator]
+  )
 
   // 再生/停止
   const handlePlayButtonClick = useCallback(() => {
@@ -193,7 +204,7 @@ function UI({ updateOscillator }: Props) {
     updateOscillator(currentFrequency, play)
   }, [currentFrequency, isPlaying, updateOscillator])
 
-  // スライダー操作
+  // スライダー操作（移動・クリック時）
   const handleSliderChange = useCallback(
     (_: any, pos: number | number[]) => {
       if (typeof pos === "number") {
@@ -203,8 +214,25 @@ function UI({ updateOscillator }: Props) {
           sliderBounds.minFreq,
           sliderBounds.maxFreq
         )
-        if (isPlaying) {
-          updateOscillator(freq, true)
+        // スライド移動・クリック時に即座に音を鳴らす
+        updateOscillator(freq, true)
+      }
+    },
+    [sliderBounds, updateOscillator]
+  )
+
+  // スライダー操作終了（マウスアップ・指を離したとき）
+  const handleSliderChangeCommitted = useCallback(
+    (_: any, pos: number | number[]) => {
+      if (typeof pos === "number") {
+        const freq = sliderPosToFreq(
+          pos,
+          sliderBounds.minFreq,
+          sliderBounds.maxFreq
+        )
+        // 「再生」ボタンがOFFなら、離したときに音を止める
+        if (!isPlaying) {
+          updateOscillator(freq, false)
         }
       }
     },
@@ -521,6 +549,7 @@ function UI({ updateOscillator }: Props) {
         <Slider
           value={sliderPos}
           onChange={handleSliderChange}
+          onChangeCommitted={handleSliderChangeCommitted}
           aria-labelledby="continuous-slider"
           disabled={mode === "random" && !isRandomTesting}
         />
