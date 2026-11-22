@@ -36,10 +36,40 @@ type Props = {
 
 type Mode = "manual" | "random"
 type PitchUnit = "hz" | "cents"
+type Difficulty = "easy" | "normal" | "hard" | "expert"
 
-// スライダーの探索幅（正解の前後50セント幅内でランダム配置）
-function computeSliderBounds(targetFreq: number) {
-  const rangeCents = 50
+const DIFFICULTY_CONFIG: Record<
+  Difficulty,
+  { label: string; rangeCents: number; stepCents: number; desc: string }
+> = {
+  easy: {
+    label: "かんたん",
+    rangeCents: 200,
+    stepCents: 2.0,
+    desc: "全音分（オリジナル基準）",
+  },
+  normal: {
+    label: "ふつう",
+    rangeCents: 100,
+    stepCents: 1.0,
+    desc: "半音分",
+  },
+  hard: {
+    label: "むずかしい",
+    rangeCents: 50,
+    stepCents: 0.5,
+    desc: "四分音分",
+  },
+  expert: {
+    label: "激ムズ",
+    rangeCents: 20,
+    stepCents: 0.2,
+    desc: "プロ・超人的",
+  },
+}
+
+// スライダーの探索幅（難易度ごとのセント幅内で正解をランダム配置）
+function computeSliderBounds(targetFreq: number, rangeCents: number) {
   const shiftCents = Math.random() * rangeCents
   const minFreq = targetFreq * Math.pow(2, -shiftCents / 1200)
   const maxFreq = minFreq * Math.pow(2, rangeCents / 1200)
@@ -64,6 +94,10 @@ function UI({ updateOscillator }: Props) {
   const [baseA4, setBaseA4] = useState<number>(BASE_STANDARD_A4) // 440.0
   const [baseCents, setBaseCents] = useState<number>(0.0) // 0.0
 
+  // 難易度設定（デフォルト: かんたん / 200c）
+  const [difficulty, setDifficulty] = useState<Difficulty>("easy")
+  const currentDiffConfig = DIFFICULTY_CONFIG[difficulty]
+
   // 選択中の音
   const defaultNote = useMemo(
     () => NOTES.find((n) => n.key === "A4") ?? NOTES[9],
@@ -79,9 +113,9 @@ function UI({ updateOscillator }: Props) {
     return getFrequencyForNote(baseA4, selectedNote.semitoneOffset)
   }, [baseA4, selectedNote])
 
-  // スライダー境界（正解音の周辺50セント幅）
+  // スライダー境界
   const [sliderBounds, setSliderBounds] = useState(() =>
-    computeSliderBounds(440)
+    computeSliderBounds(440, currentDiffConfig.rangeCents)
   )
   const [sliderPos, setSliderPos] = useState<number>(50)
   const [isPlaying, setIsPlaying] = useState<boolean>(false)
@@ -96,10 +130,10 @@ function UI({ updateOscillator }: Props) {
     note: Note
   } | null>(null)
 
-  // 基準周波数や音階が変わったときにスライダーをリセット
+  // 基準周波数や音階、難易度が変わったときにスライダーをリセット
   const resetSliderBoundsForNote = useCallback(
-    (target: number) => {
-      const bounds = computeSliderBounds(target)
+    (target: number, rangeCents: number) => {
+      const bounds = computeSliderBounds(target, rangeCents)
       setSliderBounds(bounds)
       setSliderPos(50)
       const initialFreq = sliderPosToFreq(50, bounds.minFreq, bounds.maxFreq)
@@ -110,12 +144,18 @@ function UI({ updateOscillator }: Props) {
   )
 
   useEffect(() => {
-    resetSliderBoundsForNote(targetFreq)
-  }, [targetFreq, resetSliderBoundsForNote])
+    resetSliderBoundsForNote(targetFreq, currentDiffConfig.rangeCents)
+  }, [targetFreq, currentDiffConfig.rangeCents, resetSliderBoundsForNote])
 
   const currentFrequency = useMemo(() => {
     return sliderPosToFreq(sliderPos, sliderBounds.minFreq, sliderBounds.maxFreq)
   }, [sliderPos, sliderBounds])
+
+  // 1目盛りあたりの概算Hz
+  const approxStepHz = useMemo(() => {
+    const diff = (sliderBounds.maxFreq - sliderBounds.minFreq) / 100
+    return Math.round(diff * 100) / 100
+  }, [sliderBounds])
 
   // 基準ピッチ: Hz変更時
   const handleBaseHzChange = useCallback((hz: number) => {
@@ -134,6 +174,11 @@ function UI({ updateOscillator }: Props) {
   // 単位切替ボタン (Hz <-> セント)
   const handleUnitToggle = useCallback((unit: PitchUnit) => {
     setPitchUnit(unit)
+  }, [])
+
+  // 難易度切替
+  const handleDifficultyChange = useCallback((newDiff: Difficulty) => {
+    setDifficulty(newDiff)
   }, [])
 
   // 音階選択
@@ -190,8 +235,8 @@ function UI({ updateOscillator }: Props) {
     setSelectedNote(randomNote)
     setIsRandomTesting(true)
     const target = getFrequencyForNote(baseA4, randomNote.semitoneOffset)
-    resetSliderBoundsForNote(target)
-  }, [baseA4, resetSliderBoundsForNote])
+    resetSliderBoundsForNote(target, currentDiffConfig.rangeCents)
+  }, [baseA4, currentDiffConfig.rangeCents, resetSliderBoundsForNote])
 
   // ツイートシェア
   const handleTweetShare = useCallback(() => {
@@ -201,7 +246,7 @@ function UI({ updateOscillator }: Props) {
       lastResult.diffCents > 0
         ? `+${lastResult.diffCents}`
         : `${lastResult.diffCents}`
-    const text = `【絶対音感テスト】私の『${noteName}（目標: ${lastResult.targetFreq}Hz）』は『${lastResult.answeredFreq}Hz』（誤差: ${diffSign}セント）でした！あなたも音感をテストしよう！`
+    const text = `【絶対音感テスト】難易度[${currentDiffConfig.label}] 私の『${noteName}（目標: ${lastResult.targetFreq}Hz）』は『${lastResult.answeredFreq}Hz』（誤差: ${diffSign}セント）でした！あなたも音感をテストしよう！`
     const url = window.location.href.split("?")[0]
     const hashtags = "絶対音感テスト,ピッチテスト"
 
@@ -211,7 +256,7 @@ function UI({ updateOscillator }: Props) {
     usp.set("hashtags", hashtags)
 
     window.open(`https://twitter.com/intent/tweet?${usp}`, "_blank")
-  }, [lastResult])
+  }, [lastResult, currentDiffConfig])
 
   // 次の挑戦
   const handleNextChallenge = useCallback(() => {
@@ -219,9 +264,9 @@ function UI({ updateOscillator }: Props) {
     if (mode === "random") {
       handleStartRandomTest()
     } else {
-      resetSliderBoundsForNote(targetFreq)
+      resetSliderBoundsForNote(targetFreq, currentDiffConfig.rangeCents)
     }
-  }, [mode, handleStartRandomTest, targetFreq, resetSliderBoundsForNote])
+  }, [mode, handleStartRandomTest, targetFreq, currentDiffConfig.rangeCents, resetSliderBoundsForNote])
 
   // 評価の算出
   const evalScore = useMemo(() => {
@@ -264,8 +309,9 @@ function UI({ updateOscillator }: Props) {
         </Tabs>
       </div>
 
-      {/* 基準周波数設定エリア（440Hzから50セントの範囲で周波数／セント切替指定） */}
+      {/* 設定エリア */}
       <div className={style.settingsCard}>
+        {/* 基準周波数の指定 */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
           <Typography variant="subtitle2" style={{ fontWeight: 600 }}>
             基準周波数の指定（440Hz基準 ±50セント）
@@ -387,8 +433,36 @@ function UI({ updateOscillator }: Props) {
           </div>
         )}
 
+        {/* 難易度設定 */}
+        <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid #e0e0e0" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+            <Typography variant="subtitle2" style={{ fontWeight: 600 }}>
+              難易度（スライダー探索幅）
+            </Typography>
+            <Typography variant="caption" color="textSecondary">
+              {currentDiffConfig.desc}
+            </Typography>
+          </div>
+          <ButtonGroup size="small" fullWidth>
+            {(Object.keys(DIFFICULTY_CONFIG) as Difficulty[]).map((diffKey) => {
+              const cfg = DIFFICULTY_CONFIG[diffKey]
+              const isActive = difficulty === diffKey
+              return (
+                <Button
+                  key={diffKey}
+                  variant={isActive ? "contained" : "outlined"}
+                  color={isActive ? "primary" : "default"}
+                  onClick={() => handleDifficultyChange(diffKey)}
+                >
+                  {cfg.label} ({cfg.rangeCents}c)
+                </Button>
+              )
+            })}
+          </ButtonGroup>
+        </div>
+
         {mode === "random" && !isRandomTesting && (
-          <div style={{ marginTop: 12, textAlign: "center" }}>
+          <div style={{ marginTop: 14, textAlign: "center" }}>
             <Button
               variant="contained"
               color="primary"
@@ -435,8 +509,15 @@ function UI({ updateOscillator }: Props) {
         )}
       </div>
 
-      {/* スライダー */}
+      {/* スライダーエリア */}
       <div className={style.sliderContainer}>
+        {/* 現在のスライダー幅と1目盛りのセント数目安表示 */}
+        <Typography
+          variant="caption"
+          style={{ display: "block", textAlign: "center", color: "#444", marginBottom: 6, fontWeight: 500 }}
+        >
+          スライダー全幅: <strong>{currentDiffConfig.rangeCents} セント</strong>（1目盛り: <strong>約 {currentDiffConfig.stepCents} セント</strong> / 約 {approxStepHz} Hz）
+        </Typography>
         <Slider
           value={sliderPos}
           onChange={handleSliderChange}
@@ -492,6 +573,7 @@ function UI({ updateOscillator }: Props) {
                 {evalScore.label}
               </div>
               <div className={style.resultDetails}>
+                <div>難易度: <strong>{currentDiffConfig.label}（幅 {currentDiffConfig.rangeCents} セント）</strong></div>
                 <div>目標周波数: <strong>{lastResult.targetFreq} Hz</strong></div>
                 <div>あなたの回答: <strong>{lastResult.answeredFreq} Hz</strong></div>
                 <div>
