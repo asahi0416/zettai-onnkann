@@ -2,10 +2,6 @@ import { Component, h } from "preact"
 
 import UI from "./ui"
 
-if ((module as any).hot) {
-  // tslint:disable-next-line:no-var-requires
-  require("preact/debug")
-}
 
 type State = {
   oscillator: OscillatorNode | null

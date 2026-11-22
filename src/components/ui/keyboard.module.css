@@ -1,0 +1,135 @@
+.keyboardContainer {
+  display: flex;
+  justify-content: center;
+  margin: 16px 0;
+  user-select: none;
+  overflow-x: auto;
+  padding: 8px 4px;
+}
+
+.keyboard {
+  position: relative;
+  display: flex;
+  height: 140px;
+  background: #222;
+  padding: 4px;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.whiteKey {
+  position: relative;
+  width: 44px;
+  height: 100%;
+  background: linear-gradient(to bottom, #ffffff 0%, #eeeeee 100%);
+  border: 1px solid #cccccc;
+  border-radius: 0 0 5px 5px;
+  cursor: pointer;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding-bottom: 8px;
+  transition: background 0.15s, transform 0.1s;
+  z-index: 1;
+}
+
+.whiteKey:hover:not(:disabled) {
+  background: linear-gradient(to bottom, #f0f7ff 0%, #e1f0fe 100%);
+}
+
+.whiteKey:focus-visible {
+  outline: 2px solid #1976d2;
+}
+
+.whiteKey.active {
+  background: #bbdefb !important;
+  box-shadow: inset 0 2px 5px rgba(25, 118, 210, 0.4);
+  border-color: #1976d2;
+}
+
+.whiteKey:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.blackKeyGroup {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  height: 85px;
+  pointer-events: none;
+  z-index: 2;
+  display: flex;
+  width: calc(100% - 8px);
+}
+
+.blackKey {
+  position: absolute;
+  width: 28px;
+  height: 85px;
+  background: linear-gradient(to bottom, #333333 0%, #111111 100%);
+  border-radius: 0 0 4px 4px;
+  border: none;
+  cursor: pointer;
+  pointer-events: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding-bottom: 6px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+  transition: background 0.15s;
+}
+
+.blackKey:hover:not(:disabled) {
+  background: linear-gradient(to bottom, #444444 0%, #222222 100%);
+}
+
+.blackKey:focus-visible {
+  outline: 2px solid #90caf9;
+}
+
+.blackKey.active {
+  background: linear-gradient(to bottom, #1565c0 0%, #0d47a1 100%) !important;
+  border: 1px solid #64b5f6;
+}
+
+.blackKey:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.keyLabelJa {
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.keyLabelEn {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.whiteKey .keyLabelJa {
+  color: #333;
+}
+.whiteKey .keyLabelEn {
+  color: #666;
+}
+.whiteKey.active .keyLabelJa {
+  color: #0d47a1;
+}
+.whiteKey.active .keyLabelEn {
+  color: #1565c0;
+}
+
+.blackKey .keyLabelJa {
+  color: #fff;
+  font-size: 11px;
+}
+.blackKey .keyLabelEn {
+  color: #aaa;
+  font-size: 9px;
+}

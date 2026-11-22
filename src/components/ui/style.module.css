@@ -1,0 +1,126 @@
+.container {
+  padding: 32px 16px;
+  min-height: 100vh;
+  max-width: 500px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  box-sizing: border-box;
+}
+
+.title {
+  padding: 8px 0;
+  text-align: center;
+  font-weight: 700 !important;
+  color: #1976d2;
+}
+
+.subtitle {
+  text-align: center;
+  color: #666;
+  margin-bottom: 16px !important;
+}
+
+.modeTabs {
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: center;
+}
+
+.settingsCard {
+  background: #f8f9fa;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+  border: 1px solid #e0e0e0;
+}
+
+.settingsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  gap: 8px;
+}
+
+.settingsRow:last-child {
+  margin-bottom: 0;
+}
+
+.unitToggle {
+  display: flex;
+  gap: 4px;
+}
+
+.currentInfo {
+  text-align: center;
+  padding: 12px;
+  background: #e3f2fd;
+  border-radius: 8px;
+  margin: 12px 0;
+}
+
+.targetNoteDisplay {
+  font-size: 22px;
+  font-weight: bold;
+  color: #0d47a1;
+}
+
+.sliderContainer {
+  padding: 16px 12px 8px 12px;
+}
+
+.btnList {
+  padding: 16px 0;
+  display: flex;
+  justify-content: space-around;
+  gap: 12px;
+}
+
+.btnList button {
+  min-width: 120px;
+}
+
+.repo {
+  text-align: center;
+  margin-top: 8px !important;
+  color: #777;
+}
+
+/* 結果ダイアログ */
+.resultContent {
+  text-align: center;
+  padding: 16px 0;
+}
+
+.resultScore {
+  font-size: 28px;
+  font-weight: bold;
+  margin: 12px 0;
+}
+
+.resultDetails {
+  background: #f5f5f5;
+  border-radius: 6px;
+  padding: 12px;
+  margin: 16px 0;
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.perfect {
+  color: #2e7d32;
+}
+
+.great {
+  color: #1976d2;
+}
+
+.good {
+  color: #ed6c02;
+}
+
+.tryAgain {
+  color: #d32f2f;
+}
