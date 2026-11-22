@@ -1,48 +1,83 @@
 import { Component, h } from "preact"
-
 import UI from "./ui"
 
-
-type State = {
-  oscillator: OscillatorNode | null
-  isOscillatorStarted: boolean
-  isOscillatorConnected: boolean
-}
-
 class App extends Component {
-  state: State = {
-    oscillator: null,
-    isOscillatorStarted: false,
-    isOscillatorConnected: false,
-  }
+  private audioCtx: AudioContext | null = null
+  private oscillator: OscillatorNode | null = null
+  private gainNode: GainNode | null = null
+  private isStarted = false
 
-  componentDidMount() {
-    window.AudioContext = window.AudioContext || window.webkitAudioContext
-    const audioCtx = new AudioContext()
-    this.setState({ oscillator: audioCtx.createOscillator() })
+  private ensureAudio = () => {
+    if (!this.audioCtx) {
+      const AudioContextClass =
+        window.AudioContext || (window as any).webkitAudioContext
+      this.audioCtx = new AudioContextClass()
+    }
+
+    if (!this.oscillator || !this.gainNode) {
+      const audioCtx = this.audioCtx
+      const oscillator = audioCtx.createOscillator()
+      const gainNode = audioCtx.createGain()
+
+      oscillator.type = "sine"
+      gainNode.gain.setValueAtTime(0, audioCtx.currentTime)
+
+      oscillator.connect(gainNode)
+      gainNode.connect(audioCtx.destination)
+
+      this.oscillator = oscillator
+      this.gainNode = gainNode
+    }
+
+    if (!this.isStarted && this.oscillator) {
+      try {
+        this.oscillator.start()
+        this.isStarted = true
+      } catch (e) {
+        console.warn("Oscillator start error:", e)
+      }
+    }
+
+    if (this.audioCtx && this.audioCtx.state === "suspended") {
+      this.audioCtx.resume()
+    }
   }
 
   updateOscillator = (frequency: number, shouldPlay: boolean) => {
-    if (!this.state.oscillator) {
+    if (shouldPlay) {
+      this.ensureAudio()
+    }
+
+    const audioCtx = this.audioCtx
+    const oscillator = this.oscillator
+    const gainNode = this.gainNode
+
+    if (!audioCtx || !oscillator || !gainNode) {
       return
     }
-    const theOscillator = this.state.oscillator
 
-    if (!this.state.isOscillatorStarted) {
-      theOscillator.start()
-      this.setState({ isOscillatorStarted: true })
+    if (shouldPlay && audioCtx.state === "suspended") {
+      audioCtx.resume()
     }
 
-    theOscillator.frequency.value = frequency
+    const now = audioCtx.currentTime
 
-    const dest = theOscillator.context.destination
-    if (shouldPlay && !this.state.isOscillatorConnected) {
-      theOscillator.connect(dest)
-      this.setState({ isOscillatorConnected: true })
+    // 周波数を即座に更新
+    try {
+      oscillator.frequency.cancelScheduledValues(now)
+      oscillator.frequency.setValueAtTime(frequency, now)
+    } catch {
+      oscillator.frequency.value = frequency
     }
-    if (!shouldPlay && this.state.isOscillatorConnected) {
-      theOscillator.disconnect(dest)
-      this.setState({ isOscillatorConnected: false })
+
+    // 音量のフェードイン・フェードアウト (0.25)
+    try {
+      gainNode.gain.cancelScheduledValues(now)
+      gainNode.gain.setValueAtTime(gainNode.gain.value, now)
+      const targetGain = shouldPlay ? 0.25 : 0
+      gainNode.gain.linearRampToValueAtTime(targetGain, now + 0.03)
+    } catch {
+      gainNode.gain.value = shouldPlay ? 0.25 : 0
     }
   }
 

@@ -15,9 +15,15 @@ import {
 import { h } from "preact"
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks"
 import {
+  baseA4ToCents,
+  BASE_STANDARD_A4,
+  centsToBaseA4,
   getCentDifference,
   getFrequencyForNote,
-  getHzEquivalentForCents,
+  MAX_BASE_CENTS,
+  MAX_BASE_HZ,
+  MIN_BASE_CENTS,
+  MIN_BASE_HZ,
   Note,
   NOTES,
 } from "../../utils/pitch"
@@ -29,24 +35,15 @@ type Props = {
 }
 
 type Mode = "manual" | "random"
-type RangeUnit = "cents" | "hz"
+type PitchUnit = "hz" | "cents"
 
-function computeSliderBounds(
-  targetFreq: number,
-  unit: RangeUnit,
-  rangeVal: number
-) {
-  if (unit === "cents") {
-    const shiftCents = Math.random() * rangeVal
-    const minFreq = targetFreq * Math.pow(2, -shiftCents / 1200)
-    const maxFreq = minFreq * Math.pow(2, rangeVal / 1200)
-    return { minFreq, maxFreq }
-  } else {
-    const shiftHz = Math.random() * rangeVal
-    const minFreq = targetFreq - shiftHz
-    const maxFreq = minFreq + rangeVal
-    return { minFreq, maxFreq }
-  }
+// スライダーの探索幅（正解の前後50セント幅内でランダム配置）
+function computeSliderBounds(targetFreq: number) {
+  const rangeCents = 50
+  const shiftCents = Math.random() * rangeCents
+  const minFreq = targetFreq * Math.pow(2, -shiftCents / 1200)
+  const maxFreq = minFreq * Math.pow(2, rangeCents / 1200)
+  return { minFreq, maxFreq }
 }
 
 function sliderPosToFreq(
@@ -61,14 +58,11 @@ function sliderPosToFreq(
 
 function UI({ updateOscillator }: Props) {
   const [mode, setMode] = useState<Mode>("manual")
-  const [baseA4, setBaseA4] = useState<number>(440.0)
 
-  // 範囲指定
-  const [rangeUnit, setRangeUnit] = useState<RangeUnit>("cents")
-  const [rangeCents, setRangeCents] = useState<number>(50)
-  const [rangeHz, setRangeHz] = useState<number>(
-    getHzEquivalentForCents(440, 50)
-  )
+  // 基準周波数の設定モード（Hz指定 or セント指定）
+  const [pitchUnit, setPitchUnit] = useState<PitchUnit>("hz")
+  const [baseA4, setBaseA4] = useState<number>(BASE_STANDARD_A4) // 440.0
+  const [baseCents, setBaseCents] = useState<number>(0.0) // 0.0
 
   // 選択中の音
   const defaultNote = useMemo(
@@ -80,15 +74,14 @@ function UI({ updateOscillator }: Props) {
   // ランダムモードの状態
   const [isRandomTesting, setIsRandomTesting] = useState<boolean>(false)
 
-  // 目標周波数
+  // 目標周波数 (12平均律)
   const targetFreq = useMemo(() => {
     return getFrequencyForNote(baseA4, selectedNote.semitoneOffset)
   }, [baseA4, selectedNote])
 
-  // スライダーの探索幅
-  const activeRangeValue = rangeUnit === "cents" ? rangeCents : rangeHz
+  // スライダー境界（正解音の周辺50セント幅）
   const [sliderBounds, setSliderBounds] = useState(() =>
-    computeSliderBounds(440, "cents", 50)
+    computeSliderBounds(440)
   )
   const [sliderPos, setSliderPos] = useState<number>(50)
   const [isPlaying, setIsPlaying] = useState<boolean>(false)
@@ -103,10 +96,10 @@ function UI({ updateOscillator }: Props) {
     note: Note
   } | null>(null)
 
-  // スライダー境界の更新
+  // 基準周波数や音階が変わったときにスライダーをリセット
   const resetSliderBoundsForNote = useCallback(
-    (target: number, unit: RangeUnit, rangeVal: number) => {
-      const bounds = computeSliderBounds(target, unit, rangeVal)
+    (target: number) => {
+      const bounds = computeSliderBounds(target)
       setSliderBounds(bounds)
       setSliderPos(50)
       const initialFreq = sliderPosToFreq(50, bounds.minFreq, bounds.maxFreq)
@@ -116,22 +109,37 @@ function UI({ updateOscillator }: Props) {
     [updateOscillator]
   )
 
-  // 音や基準周波数、範囲が変わったときに再計算
   useEffect(() => {
-    resetSliderBoundsForNote(targetFreq, rangeUnit, activeRangeValue)
-  }, [targetFreq, rangeUnit, activeRangeValue, resetSliderBoundsForNote])
+    resetSliderBoundsForNote(targetFreq)
+  }, [targetFreq, resetSliderBoundsForNote])
 
   const currentFrequency = useMemo(() => {
     return sliderPosToFreq(sliderPos, sliderBounds.minFreq, sliderBounds.maxFreq)
   }, [sliderPos, sliderBounds])
 
+  // 基準ピッチ: Hz変更時
+  const handleBaseHzChange = useCallback((hz: number) => {
+    const clampedHz = Math.min(MAX_BASE_HZ, Math.max(MIN_BASE_HZ, Math.round(hz * 10) / 10))
+    setBaseA4(clampedHz)
+    setBaseCents(baseA4ToCents(clampedHz))
+  }, [])
+
+  // 基準ピッチ: セント変更時
+  const handleBaseCentsChange = useCallback((cents: number) => {
+    const clampedCents = Math.min(MAX_BASE_CENTS, Math.max(MIN_BASE_CENTS, Math.round(cents * 10) / 10))
+    setBaseCents(clampedCents)
+    setBaseA4(centsToBaseA4(clampedCents))
+  }, [])
+
+  // 単位切替ボタン (Hz <-> セント)
+  const handleUnitToggle = useCallback((unit: PitchUnit) => {
+    setPitchUnit(unit)
+  }, [])
+
   // 音階選択
-  const handleSelectNote = useCallback(
-    (note: Note) => {
-      setSelectedNote(note)
-    },
-    []
-  )
+  const handleSelectNote = useCallback((note: Note) => {
+    setSelectedNote(note)
+  }, [])
 
   // 再生/停止
   const handlePlayButtonClick = useCallback(() => {
@@ -176,28 +184,14 @@ function UI({ updateOscillator }: Props) {
     setResultDialogOpen(true)
   }, [currentFrequency, targetFreq, selectedNote, updateOscillator])
 
-  // 単位切替 (Hz <-> Cents)
-  const handleUnitToggle = useCallback(
-    (unit: RangeUnit) => {
-      setRangeUnit(unit)
-      if (unit === "cents") {
-        setRangeCents(50)
-      } else {
-        const equivalentHz = getHzEquivalentForCents(targetFreq, 50)
-        setRangeHz(equivalentHz)
-      }
-    },
-    [targetFreq]
-  )
-
   // ランダム出題開始
   const handleStartRandomTest = useCallback(() => {
     const randomNote = NOTES[Math.floor(Math.random() * NOTES.length)]
     setSelectedNote(randomNote)
     setIsRandomTesting(true)
     const target = getFrequencyForNote(baseA4, randomNote.semitoneOffset)
-    resetSliderBoundsForNote(target, rangeUnit, activeRangeValue)
-  }, [baseA4, rangeUnit, activeRangeValue, resetSliderBoundsForNote])
+    resetSliderBoundsForNote(target)
+  }, [baseA4, resetSliderBoundsForNote])
 
   // ツイートシェア
   const handleTweetShare = useCallback(() => {
@@ -225,9 +219,9 @@ function UI({ updateOscillator }: Props) {
     if (mode === "random") {
       handleStartRandomTest()
     } else {
-      resetSliderBoundsForNote(targetFreq, rangeUnit, activeRangeValue)
+      resetSliderBoundsForNote(targetFreq)
     }
-  }, [mode, handleStartRandomTest, targetFreq, rangeUnit, activeRangeValue, resetSliderBoundsForNote])
+  }, [mode, handleStartRandomTest, targetFreq, resetSliderBoundsForNote])
 
   // 評価の算出
   const evalScore = useMemo(() => {
@@ -270,94 +264,128 @@ function UI({ updateOscillator }: Props) {
         </Tabs>
       </div>
 
-      {/* 設定エリア（マニュアル・ランダム両方で設定可能） */}
+      {/* 基準周波数設定エリア（440Hzから50セントの範囲で周波数／セント切替指定） */}
       <div className={style.settingsCard}>
-        <div className={style.settingsRow}>
-          <Typography variant="body2">基準A4周波数:</Typography>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <ButtonGroup size="small">
-              <Button
-                variant={baseA4 === 440 ? "contained" : "outlined"}
-                color="primary"
-                onClick={() => setBaseA4(440.0)}
-              >
-                440Hz
-              </Button>
-              <Button
-                variant={baseA4 === 442 ? "contained" : "outlined"}
-                color="primary"
-                onClick={() => setBaseA4(442.0)}
-              >
-                442Hz
-              </Button>
-            </ButtonGroup>
-            <TextField
-              type="number"
-              size="small"
-              variant="outlined"
-              style={{ width: 85 }}
-              value={baseA4}
-              inputProps={{ step: 0.1, min: 400, max: 480 }}
-              onChange={(e: any) => {
-                const val = parseFloat(e.target.value)
-                if (!isNaN(val)) setBaseA4(val)
-              }}
-            />
-          </div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+          <Typography variant="subtitle2" style={{ fontWeight: 600 }}>
+            基準周波数の指定（440Hz基準 ±50セント）
+          </Typography>
+          <ButtonGroup size="small">
+            <Button
+              variant={pitchUnit === "hz" ? "contained" : "outlined"}
+              color="primary"
+              onClick={() => handleUnitToggle("hz")}
+            >
+              周波数 (Hz)
+            </Button>
+            <Button
+              variant={pitchUnit === "cents" ? "contained" : "outlined"}
+              color="primary"
+              onClick={() => handleUnitToggle("cents")}
+            >
+              セント (cent)
+            </Button>
+          </ButtonGroup>
         </div>
 
-        <div className={style.settingsRow}>
-          <Typography variant="body2">探索範囲（難易度）:</Typography>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div className={style.unitToggle}>
+        {pitchUnit === "hz" ? (
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
               <ButtonGroup size="small">
                 <Button
-                  variant={rangeUnit === "cents" ? "contained" : "outlined"}
+                  variant={baseA4 === 440 ? "contained" : "outlined"}
                   color="primary"
-                  onClick={() => handleUnitToggle("cents")}
+                  onClick={() => handleBaseHzChange(440.0)}
                 >
-                  セント
+                  440Hz
                 </Button>
                 <Button
-                  variant={rangeUnit === "hz" ? "contained" : "outlined"}
+                  variant={baseA4 === 442 ? "contained" : "outlined"}
                   color="primary"
-                  onClick={() => handleUnitToggle("hz")}
+                  onClick={() => handleBaseHzChange(442.0)}
                 >
-                  周波数(Hz)
+                  442Hz
                 </Button>
               </ButtonGroup>
-            </div>
-            {rangeUnit === "cents" ? (
               <TextField
                 type="number"
                 size="small"
                 variant="outlined"
-                style={{ width: 85 }}
-                value={rangeCents}
-                inputProps={{ step: 5, min: 10, max: 200 }}
-                helperText="cents"
-                onChange={(e: any) => {
-                  const val = parseFloat(e.target.value)
-                  if (!isNaN(val)) setRangeCents(val)
-                }}
-              />
-            ) : (
-              <TextField
-                type="number"
-                size="small"
-                variant="outlined"
-                style={{ width: 85 }}
-                value={rangeHz}
-                inputProps={{ step: 0.5, min: 1, max: 50 }}
+                style={{ width: 100 }}
+                value={baseA4}
+                inputProps={{ step: 0.1, min: MIN_BASE_HZ, max: MAX_BASE_HZ }}
                 helperText="Hz"
                 onChange={(e: any) => {
                   const val = parseFloat(e.target.value)
-                  if (!isNaN(val)) setRangeHz(val)
+                  if (!isNaN(val)) handleBaseHzChange(val)
                 }}
               />
-            )}
+              <Typography variant="caption" color="textSecondary" style={{ marginLeft: "auto" }}>
+                セント換算: <strong>{baseCents > 0 ? `+${baseCents}` : baseCents} cent</strong>
+              </Typography>
+            </div>
+            <Slider
+              value={baseA4}
+              min={MIN_BASE_HZ}
+              max={MAX_BASE_HZ}
+              step={0.1}
+              onChange={(_: any, val: number | number[]) => {
+                if (typeof val === "number") handleBaseHzChange(val)
+              }}
+            />
           </div>
-        </div>
+        ) : (
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+              <ButtonGroup size="small">
+                <Button
+                  variant={baseCents === -50 ? "contained" : "outlined"}
+                  onClick={() => handleBaseCentsChange(-50)}
+                >
+                  -50c
+                </Button>
+                <Button
+                  variant={baseCents === 0 ? "contained" : "outlined"}
+                  color="primary"
+                  onClick={() => handleBaseCentsChange(0)}
+                >
+                  0c (440Hz)
+                </Button>
+                <Button
+                  variant={baseCents === 50 ? "contained" : "outlined"}
+                  onClick={() => handleBaseCentsChange(50)}
+                >
+                  +50c
+                </Button>
+              </ButtonGroup>
+              <TextField
+                type="number"
+                size="small"
+                variant="outlined"
+                style={{ width: 100 }}
+                value={baseCents}
+                inputProps={{ step: 0.5, min: MIN_BASE_CENTS, max: MAX_BASE_CENTS }}
+                helperText="cent"
+                onChange={(e: any) => {
+                  const val = parseFloat(e.target.value)
+                  if (!isNaN(val)) handleBaseCentsChange(val)
+                }}
+              />
+              <Typography variant="caption" color="textSecondary" style={{ marginLeft: "auto" }}>
+                周波数換算: <strong>{baseA4} Hz</strong>
+              </Typography>
+            </div>
+            <Slider
+              value={baseCents}
+              min={MIN_BASE_CENTS}
+              max={MAX_BASE_CENTS}
+              step={0.5}
+              onChange={(_: any, val: number | number[]) => {
+                if (typeof val === "number") handleBaseCentsChange(val)
+              }}
+            />
+          </div>
+        )}
 
         {mode === "random" && !isRandomTesting && (
           <div style={{ marginTop: 12, textAlign: "center" }}>

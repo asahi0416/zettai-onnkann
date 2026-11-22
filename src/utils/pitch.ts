@@ -21,6 +21,29 @@ export const NOTES: Note[] = [
   { key: "B4", nameJa: "シ", nameEn: "B4", semitoneOffset: 11, isBlack: false },
 ]
 
+export const BASE_STANDARD_A4 = 440.0
+export const MIN_BASE_CENTS = -50
+export const MAX_BASE_CENTS = 50
+export const MIN_BASE_HZ = 427.5
+export const MAX_BASE_HZ = 452.9
+
+/**
+ * 440Hzからのセント差を基準周波数(Hz)に変換
+ */
+export function centsToBaseA4(cents: number): number {
+  const hz = BASE_STANDARD_A4 * Math.pow(2, cents / 1200)
+  return Math.round(hz * 10) / 10
+}
+
+/**
+ * 基準周波数(Hz)を440Hzからのセント差に変換
+ */
+export function baseA4ToCents(freq: number): number {
+  if (freq <= 0) return 0
+  const cents = 1200 * Math.log2(freq / BASE_STANDARD_A4)
+  return Math.round(cents * 10) / 10
+}
+
 /**
  * 基準A4ピッチから指定された半音オフセットの周波数を計算 (12平均律)
  */
