@@ -21,3 +21,7 @@
 ### 変更
 - Node 22環境での互換性のため、ビルドツールを `preact-cli` から `vite` に移行。
 - TypeScript を最新版に更新し、`tsconfig.json` の設定を調整。
+
+## 2026-12-15
+### 追加
+- Vercelデプロイ時に出力ディレクトリが `dist` として認識されるよう `vercel.json` を追加（`STATIC_BUILD_NO_OUT_DIR` エラー対策）。
