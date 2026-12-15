@@ -40,50 +40,70 @@ type Difficulty = "easy" | "normal" | "hard" | "expert"
 
 const DIFFICULTY_CONFIG: Record<
   Difficulty,
-  { label: string; rangeCents: number; stepCents: number; desc: string }
+  {
+    label: string
+    rangeCents: number
+    stepCents: number
+    steps: number
+    desc: string
+  }
 > = {
   easy: {
     label: "かんたん",
-    rangeCents: 200,
-    stepCents: 2.0,
-    desc: "全音分（オリジナル基準）",
+    rangeCents: 100,
+    stepCents: 10,
+    steps: 10,
+    desc: "10セント刻み（11段階）",
   },
   normal: {
     label: "ふつう",
-    rangeCents: 100,
-    stepCents: 1.0,
-    desc: "半音分",
+    rangeCents: 50,
+    stepCents: 5,
+    steps: 10,
+    desc: "5セント刻み（11段階）",
   },
   hard: {
     label: "むずかしい",
-    rangeCents: 50,
-    stepCents: 0.5,
-    desc: "四分音分",
+    rangeCents: 20,
+    stepCents: 2,
+    steps: 10,
+    desc: "2セント刻み（11段階）",
   },
   expert: {
     label: "激ムズ",
-    rangeCents: 20,
-    stepCents: 0.2,
-    desc: "プロ・超人的",
+    rangeCents: 10,
+    stepCents: 1,
+    steps: 10,
+    desc: "1セント刻み（11段階）",
   },
 }
 
-// スライダーの探索幅（難易度ごとのセント幅内で正解をランダム配置）
-function computeSliderBounds(targetFreq: number, rangeCents: number) {
-  const shiftCents = Math.random() * rangeCents
-  const minFreq = targetFreq * Math.pow(2, -shiftCents / 1200)
-  const maxFreq = minFreq * Math.pow(2, rangeCents / 1200)
-  return { minFreq, maxFreq }
+// スライダーの探索範囲を計算（正解が目盛りのいずれかに必ず一致するように配置）
+function computeSliderConfig(
+  targetFreq: number,
+  stepCents: number,
+  steps: number
+) {
+  const initialPos = Math.floor(steps / 2)
+  // 初期位置と異なる目盛り（0〜steps）に正解をランダム配置
+  const candidates: number[] = []
+  for (let i = 0; i <= steps; i++) {
+    if (i !== initialPos) candidates.push(i)
+  }
+  const correctIndex = candidates[Math.floor(Math.random() * candidates.length)]
+  const minFreq = targetFreq * Math.pow(2, (-correctIndex * stepCents) / 1200)
+  const maxFreq =
+    targetFreq * Math.pow(2, ((steps - correctIndex) * stepCents) / 1200)
+  return { targetFreq, correctIndex, stepCents, minFreq, maxFreq }
 }
 
 function sliderPosToFreq(
   pos: number,
-  minFreq: number,
-  maxFreq: number
+  config: { targetFreq: number; correctIndex: number; stepCents: number }
 ): number {
-  const ratio = pos / 100
-  const freq = (1 - ratio) * minFreq + ratio * maxFreq
-  return Math.round(10 * freq) / 10
+  const diffCents = (pos - config.correctIndex) * config.stepCents
+  const freq = config.targetFreq * Math.pow(2, diffCents / 1200)
+  return Math.round(freq * 100) / 100
 }
 
 function UI({ updateOscillator }: Props) {
@@ -114,10 +134,16 @@ function UI({ updateOscillator }: Props) {
   }, [baseA4, selectedNote])
 
   // スライダー境界
-  const [sliderBounds, setSliderBounds] = useState(() =>
-    computeSliderBounds(440, currentDiffConfig.rangeCents)
+  const [sliderConfig, setSliderConfig] = useState(() =>
+    computeSliderConfig(
+      440,
+      currentDiffConfig.stepCents,
+      currentDiffConfig.steps
+    )
   )
-  const [sliderPos, setSliderPos] = useState<number>(50)
+  const [sliderPos, setSliderPos] = useState<number>(
+    Math.floor(currentDiffConfig.steps / 2)
+  )
   const [isPlaying, setIsPlaying] = useState<boolean>(false)
 
   // 結果ダイアログ
@@ -132,11 +158,12 @@ function UI({ updateOscillator }: Props) {
 
   // 基準周波数や音階、難易度が変わったときにスライダーをリセット
   const resetSliderBoundsForNote = useCallback(
-    (target: number, rangeCents: number) => {
-      const bounds = computeSliderBounds(target, rangeCents)
-      setSliderBounds(bounds)
-      setSliderPos(50)
-      const initialFreq = sliderPosToFreq(50, bounds.minFreq, bounds.maxFreq)
+    (target: number, stepCents: number, steps: number) => {
+      const cfg = computeSliderConfig(target, stepCents, steps)
+      const initialPos = Math.floor(steps / 2)
+      setSliderConfig(cfg)
+      setSliderPos(initialPos)
+      const initialFreq = sliderPosToFreq(initialPos, cfg)
       updateOscillator(initialFreq, false)
       setIsPlaying(false)
     },
@@ -144,18 +171,28 @@ function UI({ updateOscillator }: Props) {
   )
 
   useEffect(() => {
-    resetSliderBoundsForNote(targetFreq, currentDiffConfig.rangeCents)
-  }, [targetFreq, currentDiffConfig.rangeCents, resetSliderBoundsForNote])
+    resetSliderBoundsForNote(
+      targetFreq,
+      currentDiffConfig.stepCents,
+      currentDiffConfig.steps
+    )
+  }, [
+    targetFreq,
+    currentDiffConfig.stepCents,
+    currentDiffConfig.steps,
+    resetSliderBoundsForNote,
+  ])
 
   const currentFrequency = useMemo(() => {
-    return sliderPosToFreq(sliderPos, sliderBounds.minFreq, sliderBounds.maxFreq)
-  }, [sliderPos, sliderBounds])
+    return sliderPosToFreq(sliderPos, sliderConfig)
+  }, [sliderPos, sliderConfig])
 
   // 1目盛りあたりの概算Hz
   const approxStepHz = useMemo(() => {
-    const diff = (sliderBounds.maxFreq - sliderBounds.minFreq) / 100
+    const diff =
+      (sliderConfig.maxFreq - sliderConfig.minFreq) / currentDiffConfig.steps
     return Math.round(diff * 100) / 100
-  }, [sliderBounds])
+  }, [sliderConfig, currentDiffConfig.steps])
 
   // 基準ピッチ: Hz変更時
   const handleBaseHzChange = useCallback((hz: number) => {
@@ -209,34 +246,26 @@ function UI({ updateOscillator }: Props) {
     (_: any, pos: number | number[]) => {
       if (typeof pos === "number") {
         setSliderPos(pos)
-        const freq = sliderPosToFreq(
-          pos,
-          sliderBounds.minFreq,
-          sliderBounds.maxFreq
-        )
+        const freq = sliderPosToFreq(pos, sliderConfig)
         // スライド移動・クリック時に即座に音を鳴らす
         updateOscillator(freq, true)
       }
     },
-    [sliderBounds, updateOscillator]
+    [sliderConfig, updateOscillator]
   )
 
   // スライダー操作終了（マウスアップ・指を離したとき）
   const handleSliderChangeCommitted = useCallback(
     (_: any, pos: number | number[]) => {
       if (typeof pos === "number") {
-        const freq = sliderPosToFreq(
-          pos,
-          sliderBounds.minFreq,
-          sliderBounds.maxFreq
-        )
+        const freq = sliderPosToFreq(pos, sliderConfig)
         // 「再生」ボタンがOFFなら、離したときに音を止める
         if (!isPlaying) {
           updateOscillator(freq, false)
         }
       }
     },
-    [sliderBounds, isPlaying, updateOscillator]
+    [sliderConfig, isPlaying, updateOscillator]
   )
 
   // 決定ボタン
@@ -263,8 +292,17 @@ function UI({ updateOscillator }: Props) {
     setSelectedNote(randomNote)
     setIsRandomTesting(true)
     const target = getFrequencyForNote(baseA4, randomNote.semitoneOffset)
-    resetSliderBoundsForNote(target, currentDiffConfig.rangeCents)
-  }, [baseA4, currentDiffConfig.rangeCents, resetSliderBoundsForNote])
+    resetSliderBoundsForNote(
+      target,
+      currentDiffConfig.stepCents,
+      currentDiffConfig.steps
+    )
+  }, [
+    baseA4,
+    currentDiffConfig.stepCents,
+    currentDiffConfig.steps,
+    resetSliderBoundsForNote,
+  ])
 
   // ツイートシェア
   const handleTweetShare = useCallback(() => {
@@ -292,9 +330,20 @@ function UI({ updateOscillator }: Props) {
     if (mode === "random") {
       handleStartRandomTest()
     } else {
-      resetSliderBoundsForNote(targetFreq, currentDiffConfig.rangeCents)
+      resetSliderBoundsForNote(
+        targetFreq,
+        currentDiffConfig.stepCents,
+        currentDiffConfig.steps
+      )
     }
-  }, [mode, handleStartRandomTest, targetFreq, currentDiffConfig.rangeCents, resetSliderBoundsForNote])
+  }, [
+    mode,
+    handleStartRandomTest,
+    targetFreq,
+    currentDiffConfig.stepCents,
+    currentDiffConfig.steps,
+    resetSliderBoundsForNote,
+  ])
 
   // 評価の算出
   const evalScore = useMemo(() => {
@@ -544,10 +593,14 @@ function UI({ updateOscillator }: Props) {
           variant="caption"
           style={{ display: "block", textAlign: "center", color: "#444", marginBottom: 6, fontWeight: 500 }}
         >
-          スライダー全幅: <strong>{currentDiffConfig.rangeCents} セント</strong>（1目盛り: <strong>約 {currentDiffConfig.stepCents} セント</strong> / 約 {approxStepHz} Hz）
+          スライダー全幅: <strong>{currentDiffConfig.rangeCents} セント</strong>（<strong>{currentDiffConfig.steps + 1}段階</strong> / 1目盛り: <strong>{currentDiffConfig.stepCents} セント</strong>・約 {approxStepHz} Hz）
         </Typography>
         <Slider
           value={sliderPos}
+          min={0}
+          max={currentDiffConfig.steps}
+          step={1}
+          marks
           onChange={handleSliderChange}
           onChangeCommitted={handleSliderChangeCommitted}
           aria-labelledby="continuous-slider"
